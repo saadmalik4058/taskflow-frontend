@@ -13,70 +13,29 @@ type AllTasksResult = {
 };
 
 export function useAllTasks(): AllTasksResult {
-  // ---- fetch created tasks -------------------------------------------------
-  const { data: createdResponse, isLoading: createdLoading } = useQuery<
-    TasksResponse
-  >({
+  // ---- fetch created tasks (limit 100, page 1) -------------------------------------------------
+  const { data: createdResponse, isLoading: createdLoading } = useQuery<TasksResponse>({
     queryKey: [...PROJECT_LIST, "tasks", "created"],
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    queryFn: async () => {
-      const first = await tasksApi.list({ scope: "created", limit: 100, page: 1 });
-      const totalPages = first.totalPages ?? 1;
-      let allTasks: import("@/types/api").Task[] = first.tasks ?? [];
-
-      const maxPages = Math.min(totalPages, 5); // cap at 5 pages for rate‑limit
-      for (let page = 2; page <= maxPages; page++) {
-        const pageData = await tasksApi.list({ scope: "created", limit: 100, page });
-        allTasks = allTasks.concat(pageData.tasks ?? []);
-      }
-
-      // deduplicate by _id
-      const seen = new Set<string>();
-      const deduped = allTasks.filter((t) => {
-        if (seen.has(t._id)) return false;
-        seen.add(t._id);
-        return true;
-      });
-      return deduped;
-    },
+    queryFn: async () => await tasksApi.list({ scope: "created", limit: 100, page: 1 }),
   });
 
-  // ---- fetch assigned tasks ------------------------------------------------
-  const { data: assignedResponse, isLoading: assignedLoading } = useQuery<
-    TasksResponse
-  >({
+  // ---- fetch assigned tasks (limit 100, page 1) ------------------------------------------------
+  const { data: assignedResponse, isLoading: assignedLoading } = useQuery<TasksResponse>({
     queryKey: [...PROJECT_LIST, "tasks", "assigned"],
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    queryFn: async () => {
-      const first = await tasksApi.list({ scope: "assigned", limit: 100, page: 1 });
-      const totalPages = first.totalPages ?? 1;
-      let allTasks: import("@/types/api").Task[] = first.tasks ?? [];
-
-      const maxPages = Math.min(totalPages, 5);
-      for (let page = 2; page <= maxPages; page++) {
-        const pageData = await tasksApi.list({ scope: "assigned", limit: 100, page });
-        allTasks = allTasks.concat(pageData.tasks ?? []);
-      }
-
-      const seen = new Set<string>();
-      const deduped = allTasks.filter((t) => {
-        if (seen.has(t._id)) return false;
-        seen.add(t._id);
-        return true;
-      });
-      return deduped;
-    },
+    queryFn: async () => await tasksApi.list({ scope: "assigned", limit: 100, page: 1 }),
   });
 
   // ---- merge created + assigned, deduplicate by _id -----------------------
   const merged = useMemo(
     () => {
-      const created = createdResponse ?? [];
-      const assigned = assignedResponse ?? [];
+      const created = createdResponse?.tasks ?? [];
+      const assigned = assignedResponse?.tasks ?? [];
       const seen = new Set<string>();
       const result: import("@/types/api").Task[] = [];
       created.forEach((t) => {
@@ -96,11 +55,8 @@ export function useAllTasks(): AllTasksResult {
     [createdResponse, assignedResponse]
   );
 
-  // note about limited pages (if more than 5 pages existed for either scope)
-  const note = useMemo(() => {
-    // we could inspect totalPages but we capped at 5; just a placeholder
-    return undefined;
-  }, [createdResponse, assignedResponse]);
+  // note about potentially incomplete data (we fetch only the first page per scope)
+  const note = "Showing first page per scope – totals may be incomplete.";
 
   return {
     tasks: merged,

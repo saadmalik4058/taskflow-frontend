@@ -64,6 +64,7 @@ export default function RegisterPage() {
 
   return (
     <AuthShell
+      variant="register"
       title="Create your account"
       description="Start organizing projects and tasks in one place."
       footer={

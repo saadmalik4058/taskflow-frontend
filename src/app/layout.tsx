@@ -26,7 +26,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className={plusJakartaSans.variable}>
-      <body className={`${plusJakartaSans.className} bg-canvas text-ink antialiased`}>
+      <body
+        className={`${plusJakartaSans.className} bg-canvas text-ink antialiased`}
+        suppressHydrationWarning
+      >
         <ToastProvider>
           <Providers>
             <AuthProvider>

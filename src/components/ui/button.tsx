@@ -18,12 +18,12 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     const Comp = asChild ? Slot : "button";
 
     const baseStyles = cn(
-      "inline-flex items-center justify-center whitespace-nowrap rounded-lg text-sm font-medium transition-all duration-200 ease-out",
+      "inline-flex items-center justify-center whitespace-nowrap rounded-xl text-sm font-bold transition-all duration-200 ease-out",
       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))] focus-visible:ring-offset-2",
       "disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed",
       "active:scale-[0.98]",
       "aria-busy:opacity-75",
-      "shadow-sm hover:shadow-md"
+      "shadow-none"
     );
 
     const variants = {

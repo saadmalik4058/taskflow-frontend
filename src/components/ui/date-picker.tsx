@@ -43,6 +43,15 @@ export function DatePicker({
     value ? parseISO(value) : undefined
   );
 
+  React.useEffect(() => {
+    if (!value) {
+      setSelectedDate(undefined);
+      return;
+    }
+    const parsed = parseISO(value);
+    if (!Number.isNaN(parsed.getTime())) setSelectedDate(parsed);
+  }, [value]);
+
   const handleSelect = (date: Date | undefined) => {
     setSelectedDate(date);
     setOpen(false);
@@ -92,61 +101,52 @@ export function DatePicker({
       )}
 
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger>
-          <Button
-            id={inputId}
-            type="button"
-            role="combobox"
-            aria-expanded={open}
-            aria-haspopup="dialog"
-            aria-label={label || "Select date"}
-            variant="outline"
-            className={cn(
-              "w-full justify-between text-left",
-              !disabled && "hover:bg-[hsl(var(--muted))]",
-              disabled && "opacity-50 cursor-not-allowed"
-            )}
-            disabled={disabled}
-            onClick={() => !disabled && setOpen(!open)}
-          >
-            <div className="flex items-center justify-between w-full">
-              <div className="flex items-center gap-2">
-                <CalendarIcon className="h-4 w-4 text-muted-foreground" />
-                <span className={cn(
-                  "truncate",
-                  formattedValue
-                    ? "text-[hsl(var(--foreground))]"
-                    : "text-[hsl(var(--muted-foreground))]"
-                )}>
-                  {formattedValue || placeholder}
-                </span>
-              </div>
-              <div className="flex items-center gap-1">
-                {selectedDate && (
-                  <button
-                    type="button"
-                    onClick={clearDate}
-                    className="p-1 rounded hover:bg-[hsl(var(--muted))] text-muted-foreground hover:text-[hsl(var(--foreground))] transition-colors"
-                    aria-label="Clear date"
-                  >
-                    <XIcon className="h-3.5 w-3.5" />
-                  </button>
+        <div className="relative">
+          <PopoverTrigger
+            render={
+              <Button
+                id={inputId}
+                type="button"
+                role="combobox"
+                aria-expanded={open}
+                aria-haspopup="dialog"
+                aria-label={label || "Select date"}
+                variant="outline"
+                className={cn(
+                  "h-12 w-full justify-between rounded-xl px-3.5 text-left text-[15px] font-normal",
+                  selectedDate && "pr-16",
+                  disabled && "opacity-50 cursor-not-allowed"
                 )}
-                <ChevronDownIcon className={cn(
-                  "h-4 w-4 text-muted-foreground",
-                  open && "rotate-180"
-                )} />
-              </div>
-            </div>
-          </Button>
-        </PopoverTrigger>
+                disabled={disabled}
+              />
+            }
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <CalendarIcon className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
+              <span className={cn("truncate", formattedValue ? "text-ink" : "text-ink-muted")}>
+                {formattedValue || placeholder}
+              </span>
+            </span>
+            <ChevronDownIcon className={cn("h-4 w-4 shrink-0 text-ink-muted transition-transform", open && "rotate-180")} aria-hidden="true" />
+          </PopoverTrigger>
+          {selectedDate && !disabled ? (
+            <button
+              type="button"
+              onClick={clearDate}
+              className="absolute right-9 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-canvas hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              aria-label="Clear date"
+            >
+              <XIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
 
         <PopoverContent className="w-auto p-0" sideOffset={5}>
           <div className="p-2">
             <Calendar
               mode="single"
               selected={selectedDate}
-              onSelect={setSelectedDate}
+              onSelect={handleSelect}
               numberOfMonths={1}
             />
             <div className="flex justify-end gap-2 pt-2 border-t border-[hsl(var(--border))]">

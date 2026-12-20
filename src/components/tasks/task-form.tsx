@@ -1,23 +1,27 @@
 // components/tasks/task-form.tsx
 "use client";
 
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { tasksApi, projectsApi, type CreateTaskRequest, type UpdateTaskRequest, type Task } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Segmented } from "@/components/ui/segmented";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { DialogFooter } from "@/components/ui/dialog";
-import { cn, formatDate } from "@/lib/utils";
-import { Loader2, CheckCircle2 } from "lucide-react";
-import type { ListTasksQuery } from "@/types/api";
-import { useToast } from "@/hooks/use-toast";
 import { DatePicker } from "@/components/ui/date-picker";
+import { Avatar } from "@/components/ui/avatar";
+import { getProjectColor } from "@/lib/project-colors";
+import { PRIORITY_META, PRIORITY_ORDER, STATUS_META, STATUS_ORDER } from "@/lib/task-ui";
+import { PROJECT_LIST } from "@/lib/query-keys";
+import { useToast } from "@/hooks/use-toast";
+import { useUserDirectory } from "@/hooks/use-user-directory";
+import type { TaskPriority, TaskStatus } from "@/types/api";
 
 interface TaskFormProps {
   initialData?: Task | null;
+  defaultProjectId?: string;
   onSuccess: () => void;
   onClose: () => void;
 }
@@ -27,326 +31,254 @@ interface FieldError {
   message: string;
 }
 
-export function TaskForm({ initialData, onSuccess, onClose }: TaskFormProps) {
-  const router = useRouter();
+const UNASSIGNED = "none";
+
+export function TaskForm({ initialData, defaultProjectId, onSuccess, onClose }: TaskFormProps) {
   const { toast } = useToast();
-  const isEditing = !!initialData;
+  const { users } = useUserDirectory();
+  const isEditing = Boolean(initialData);
+
+  const { data: projectData, isLoading: projectsLoading } = useQuery({
+    queryKey: [...PROJECT_LIST, "options"],
+    staleTime: 30_000,
+    queryFn: () => projectsApi.list(),
+  });
+  const projects = projectData?.projects ?? [];
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [status, setStatus] = useState<"pending" | "in-progress" | "completed">("pending");
-  const [priority, setPriority] = useState<"low" | "medium" | "high">("medium");
+  const [status, setStatus] = useState<TaskStatus>("pending");
+  const [priority, setPriority] = useState<TaskPriority>("medium");
   const [dueDate, setDueDate] = useState("");
-  const [projectId, setProjectId] = useState("");
-  const [assignedTo, setAssignedTo] = useState("");
-  const [projects, setProjects] = useState<Array<{ _id: string; name: string }>>([]);
+  const [projectId, setProjectId] = useState(defaultProjectId ?? "");
+  const [assignedTo, setAssignedTo] = useState(UNASSIGNED);
   const [fieldErrors, setFieldErrors] = useState<FieldError[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [projectsLoading, setProjectsLoading] = useState(true);
-  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
-    if (initialData) {
-      setTitle(initialData.title);
-      setDescription(initialData.description || "");
-      setStatus(initialData.status);
-      setPriority(initialData.priority);
-      setDueDate(initialData.dueDate ? initialData.dueDate.split("T")[0] : "");
-      setProjectId(initialData.project);
-      setAssignedTo(initialData.assignedTo || "");
-    }
-    loadProjects();
+    if (!initialData) return;
+    setTitle(initialData.title);
+    setDescription(initialData.description || "");
+    setStatus(initialData.status);
+    setPriority(initialData.priority);
+    setDueDate(initialData.dueDate ? initialData.dueDate.slice(0, 10) : "");
+    setProjectId(initialData.project);
+    setAssignedTo(initialData.assignedTo || UNASSIGNED);
   }, [initialData]);
 
-  const loadProjects = async () => {
-    try {
-      const data = await projectsApi.list();
-      setProjects(data.projects);
-    } catch (err) {
-      console.error("Failed to load projects:", err);
-    } finally {
-      setProjectsLoading(false);
-    }
-  };
+  const errorFor = (field: string) => fieldErrors.find((e) => e.field === field)?.message;
+  const clearError = (field: string) => setFieldErrors((prev) => prev.filter((e) => e.field !== field));
 
-  const getFieldError = (field: string): string | undefined => {
-    return fieldErrors.find((e) => e.field === field)?.message;
-  };
-
-  const hasFieldError = (field: string): boolean => {
-    return fieldErrors.some((e) => e.field === field);
-  };
-
-  const handleBlur = (field: string) => {
-    setTouched((prev) => ({ ...prev, [field]: true }));
-  };
-
-  const clearFieldError = (field: string) => {
-    setFieldErrors((prev) => prev.filter((e) => e.field !== field));
-  };
-
-  const handleChange = (field: string, value: string) => {
-    switch (field) {
-      case "title":
-        setTitle(value);
-        break;
-      case "description":
-        setDescription(value);
-        break;
-      case "status":
-        setStatus(value as "pending" | "in-progress" | "completed");
-        break;
-      case "priority":
-        setPriority(value as "low" | "medium" | "high");
-        break;
-      case "dueDate":
-        setDueDate(value);
-        break;
-      case "projectId":
-        setProjectId(value);
-        break;
-      case "assignedTo":
-        setAssignedTo(value);
-        break;
-    }
-    // Clear field error on change
-    if (hasFieldError(field)) {
-      clearFieldError(field);
-    }
-  };
-
-  const validateForm = (): boolean => {
-    const newErrors: FieldError[] = [];
-
-    if (!title.trim()) {
-      newErrors.push({ field: "title", message: "Title is required" });
-    } else if (title.length > 200) {
-      newErrors.push({ field: "title", message: "Title must be at most 200 characters" });
-    }
-
-    if (!projectId) {
-      newErrors.push({ field: "project", message: "Project is required" });
-    }
-
-    if (description.length > 2000) {
-      newErrors.push({ field: "description", message: "Description must be at most 2000 characters" });
-    }
-
-    setFieldErrors(newErrors);
-    return newErrors.length === 0;
+  const validate = (): boolean => {
+    const next: FieldError[] = [];
+    if (!title.trim()) next.push({ field: "title", message: "Title is required" });
+    else if (title.length > 200) next.push({ field: "title", message: "Title must be at most 200 characters" });
+    if (!projectId) next.push({ field: "project", message: "Choose a project" });
+    if (description.length > 2000) next.push({ field: "description", message: "Description must be at most 2000 characters" });
+    setFieldErrors(next);
+    return next.length === 0;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setFieldErrors([]);
-
-    if (!validateForm()) {
-      toast({
-        variant: "destructive",
-        title: "Validation Error",
-        description: "Please fix the errors below",
-      });
-      return;
-    }
-
-    setIsLoading(true);
-
+    if (!validate()) return;
+    setIsSaving(true);
     try {
-      const payload: CreateTaskRequest | UpdateTaskRequest = {
-        title,
-        description: description || undefined,
-        status,
-        priority,
-        dueDate: dueDate || undefined,
-        project: projectId,
-        assignedTo: assignedTo || undefined,
-      };
-
-      if (isEditing) {
-        await tasksApi.update(initialData!._id, payload);
-        toast({ variant: "success", title: "Task Updated", description: "Your changes have been saved" });
+      const assignee = assignedTo === UNASSIGNED ? undefined : assignedTo;
+      if (isEditing && initialData) {
+        const payload: UpdateTaskRequest = {
+          title: title.trim(),
+          description: description.trim() || undefined,
+          status,
+          priority,
+          dueDate: dueDate || undefined,
+          assignedTo: assignee ?? null,
+        };
+        await tasksApi.update(initialData._id, payload);
+        toast({ variant: "success", title: "Task updated", description: "Your changes have been saved." });
       } else {
+        const payload: CreateTaskRequest = {
+          title: title.trim(),
+          description: description.trim() || undefined,
+          status,
+          priority,
+          dueDate: dueDate || undefined,
+          project: projectId,
+          assignedTo: assignee,
+        };
         await tasksApi.create(payload);
-        toast({ variant: "success", title: "Task Created", description: "Your new task has been created" });
+        toast({ variant: "success", title: "Task created", description: "Your new task is ready." });
       }
       onSuccess();
     } catch (err: unknown) {
-      if (err instanceof Error && "status" in err) {
-        const apiError = err as unknown as { status: number; data: { message: string; errors?: Array<{ field: string; message: string }> } };
-        if (apiError.status === 400 && apiError.data.errors) {
-          setFieldErrors(apiError.data.errors);
-          toast({ variant: "destructive", title: "Validation Error", description: apiError.data.errors.map((e) => `${e.field}: ${e.message}`).join(", ") });
-        } else {
-          toast({ variant: "destructive", title: "Error", description: apiError.data.message || "Failed to save task" });
-        }
+      const apiError = err as { status?: number; data?: { message?: string; errors?: FieldError[] } };
+      if (apiError?.status === 400 && apiError.data?.errors) {
+        setFieldErrors(apiError.data.errors);
+        toast({ variant: "destructive", title: "Please check the form", description: apiError.data.errors.map((x) => x.message).join(", ") });
       } else {
-        toast({ variant: "destructive", title: "Error", description: "An unexpected error occurred" });
+        toast({ variant: "destructive", title: "Could not save task", description: apiError?.data?.message || "Something went wrong. Please try again." });
       }
     } finally {
-      setIsLoading(false);
+      setIsSaving(false);
     }
   };
 
-  const handleBlurWrapper = (field: string) => (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    handleBlur(field);
-  };
+  const knownAssignee = users.some((u) => u.id === assignedTo);
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5" noValidate>
       <div className="space-y-2">
-        <Label htmlFor="title" className="text-sm font-medium">Title *</Label>
+        <Label htmlFor="title" className="text-sm font-bold">
+          Title <span className="text-[#B42318]" aria-hidden="true">*</span>
+        </Label>
         <Input
           id="title"
           value={title}
-          onChange={(e) => handleChange("title", e.target.value)}
-          onBlur={handleBlurWrapper("title")}
-          placeholder="Task title"
-          required
-          disabled={isLoading}
-          aria-invalid={hasFieldError("title")}
-          aria-describedby={hasFieldError("title") ? "title-error" : undefined}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            clearError("title");
+          }}
+          placeholder="What needs to be done?"
+          disabled={isSaving}
+          autoFocus
+          className="h-12 rounded-xl text-[15px]"
+          aria-invalid={Boolean(errorFor("title"))}
+          aria-describedby={errorFor("title") ? "title-error" : undefined}
         />
-        {touched.title && hasFieldError("title") && (
-          <p id="title-error" className="text-xs text-[hsl(var(--color-destructive))]" role="alert">
-            {getFieldError("title")}
+        {errorFor("title") ? (
+          <p id="title-error" role="alert" className="text-[13px] font-semibold text-[#B42318]">
+            {errorFor("title")}
           </p>
-        )}
-        {touched.title && !hasFieldError("title") && title.trim() && (
-          <p className="text-xs text-[hsl(var(--color-success))] flex items-center gap-1">
-            <CheckCircle2 className="h-3 w-3" />
-            Title looks good
-          </p>
-        )}
+        ) : null}
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="description" className="text-sm font-medium">Description</Label>
+        <Label htmlFor="description" className="text-sm font-bold">Description</Label>
         <Textarea
           id="description"
           value={description}
-          onChange={(e) => handleChange("description", e.target.value)}
-          onBlur={handleBlurWrapper("description")}
-          placeholder="Task description"
+          onChange={(e) => {
+            setDescription(e.target.value);
+            clearError("description");
+          }}
+          placeholder="Add a few details (optional)"
           rows={3}
-          disabled={isLoading}
-          aria-invalid={hasFieldError("description")}
-          aria-describedby={hasFieldError("description") ? "description-error" : undefined}
+          disabled={isSaving}
+          className="rounded-xl text-[15px]"
+          aria-invalid={Boolean(errorFor("description"))}
         />
-        {touched.description && hasFieldError("description") && (
-          <p id="description-error" className="text-xs text-[hsl(var(--color-destructive))]" role="alert">
-            {getFieldError("description")}
-          </p>
-        )}
-        {touched.description && !hasFieldError("description") && description.length > 0 && (
-          <p className="text-xs text-[hsl(var(--muted-foreground))]">
-            {description.length}/2000 characters
-          </p>
-        )}
+        {errorFor("description") ? (
+          <p role="alert" className="text-[13px] font-semibold text-[#B42318]">{errorFor("description")}</p>
+        ) : null}
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor="status" className="text-sm font-medium">Status</Label>
-          <Select value={status} onValueChange={(v) => setStatus(v as "pending" | "in-progress" | "completed")} disabled={isLoading}>
-            <SelectTrigger>
-              <SelectValue placeholder="Select status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="pending">Pending</SelectItem>
-              <SelectItem value="in-progress">In Progress</SelectItem>
-              <SelectItem value="completed">Completed</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="priority" className="text-sm font-medium">Priority</Label>
-          <Select value={priority} onValueChange={(v) => setPriority(v as "low" | "medium" | "high")} disabled={isLoading}>
-            <SelectTrigger>
-              <SelectValue placeholder="Select priority" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="low">Low</SelectItem>
-              <SelectItem value="medium">Medium</SelectItem>
-              <SelectItem value="high">High</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="dueDate" className="text-sm font-medium">Due Date</Label>
-        <DatePicker
-          id="dueDate"
-          value={dueDate}
-          onChange={(val) => handleChange("dueDate", val || "")}
-          onBlur={handleBlurWrapper("dueDate")}
-          disabled={isLoading}
-          error={getFieldError("dueDate")}
-          placeholder="Select due date"
-        />
-        {touched.dueDate && hasFieldError("dueDate") && (
-          <p id="dueDate-error" className="text-xs text-[hsl(var(--color-destructive))]" role="alert">
-            {getFieldError("dueDate")}
-          </p>
-        )}
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="project" className="text-sm font-medium">Project *</Label>
-        {projectsLoading ? (
-          <Input placeholder="Loading projects..." disabled />
-        ) : (
-          <Select value={projectId} onValueChange={(v) => handleChange("projectId", v)} disabled={isLoading || projectsLoading}>
-            <SelectTrigger>
-              <SelectValue placeholder="Select project" />
+          <Label className="text-sm font-bold">
+            Project <span className="text-[#B42318]" aria-hidden="true">*</span>
+          </Label>
+          <Select
+            value={projectId}
+            onValueChange={(v) => {
+              setProjectId(v);
+              clearError("project");
+            }}
+            disabled={isSaving || projectsLoading || isEditing}
+          >
+            <SelectTrigger aria-label="Project" aria-invalid={Boolean(errorFor("project"))}>
+              <SelectValue placeholder={projectsLoading ? "Loading projects…" : "Select a project"} />
             </SelectTrigger>
             <SelectContent>
               {projects.map((p) => (
                 <SelectItem key={p._id} value={p._id}>
-                  {p.name}
+                  <span className="inline-flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: getProjectColor(p._id) }} aria-hidden="true" />
+                    {p.name}
+                  </span>
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
-        )}
-        {touched.projectId && hasFieldError("project") && (
-          <p id="project-error" className="text-xs text-[hsl(var(--color-destructive))]" role="alert">
-            {getFieldError("project")}
-          </p>
-        )}
+          {errorFor("project") ? (
+            <p role="alert" className="text-[13px] font-semibold text-[#B42318]">{errorFor("project")}</p>
+          ) : null}
+          {!projectsLoading && projects.length === 0 ? (
+            <p className="text-[13px] text-ink-muted">Create a project first, then add tasks to it.</p>
+          ) : null}
+        </div>
+
+        <div className="space-y-2">
+          <Label className="text-sm font-bold">Assign to</Label>
+          <Select value={assignedTo} onValueChange={setAssignedTo} disabled={isSaving}>
+            <SelectTrigger aria-label="Assign to">
+              <SelectValue placeholder="Unassigned" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={UNASSIGNED}>Unassigned</SelectItem>
+              {users.map((u) => (
+                <SelectItem key={u.id} value={u.id}>
+                  <span className="inline-flex items-center gap-2">
+                    <Avatar name={u.username} seed={u.id} size={22} />
+                    {u.username}
+                  </span>
+                </SelectItem>
+              ))}
+              {assignedTo !== UNASSIGNED && !knownAssignee ? (
+                <SelectItem value={assignedTo}>Current assignee</SelectItem>
+              ) : null}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="assignedTo">Assigned To</Label>
-        <Select value={assignedTo} onValueChange={(v) => handleChange("assignedTo", v)} disabled={isLoading}>
-          <SelectTrigger>
-            <SelectValue placeholder="Select assignee (optional)" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="">Unassigned</SelectItem>
-            {projects.flatMap((p) => []).map((u) => (
-              <SelectItem key={u} value={u}>
-                {u}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label className="text-sm font-bold">Status</Label>
+          <Segmented
+            fill
+            label="Status"
+            value={status}
+            onChange={setStatus}
+            disabled={isSaving}
+            options={STATUS_ORDER.map((s) => ({ value: s, label: STATUS_META[s].label }))}
+          />
+        </div>
+        <div className="space-y-2">
+          <Label className="text-sm font-bold">Priority</Label>
+          <Segmented
+            fill
+            label="Priority"
+            value={priority}
+            onChange={setPriority}
+            disabled={isSaving}
+            options={PRIORITY_ORDER.map((p) => ({ value: p, label: PRIORITY_META[p].label }))}
+          />
+        </div>
       </div>
 
-      <DialogFooter className="pt-4 border-t border-[hsl(var(--border))]">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onClose}
-          disabled={isLoading}
-        >
+      <div className="max-w-[300px] space-y-2">
+        <Label htmlFor="dueDate" className="text-sm font-bold">Due date</Label>
+        <DatePicker
+          id="dueDate"
+          value={dueDate}
+          onChange={(val) => {
+            setDueDate(val || "");
+            clearError("dueDate");
+          }}
+          disabled={isSaving}
+          error={errorFor("dueDate")}
+          placeholder="Select due date"
+        />
+      </div>
+
+      <div className="flex flex-col-reverse gap-2 border-t border-line pt-5 sm:flex-row sm:justify-end">
+        <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
           Cancel
         </Button>
-        <Button type="submit" disabled={isLoading || projectsLoading} loading={isLoading}>
-          {isLoading ? "Saving..." : isEditing ? "Update Task" : "Create Task"}
+        <Button type="submit" loading={isSaving} disabled={isSaving || projectsLoading}>
+          {isSaving ? "Saving…" : isEditing ? "Save changes" : "Create task"}
         </Button>
-      </DialogFooter>
+      </div>
     </form>
   );
 }

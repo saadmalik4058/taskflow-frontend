@@ -8,14 +8,14 @@
     /* -----------------------------------------------------------------
        Concept C core tokens
        ----------------------------------------------------------------- */
-    --tf-canvas: #f4f5fb;
+    --tf-canvas: #f6f6fb;
     --tf-surface: #ffffff;
-    --tf-line: #dedff0;
+    --tf-line: #e4e4f0;
     --tf-ink: #14122b;
-    --tf-ink-muted: #5a5873;
+    --tf-ink-muted: #5b5977;
     --tf-primary: #5b21b6;
     --tf-primary-strong: #4c1d95;
-    --tf-primary-soft: #efe9f8;
+    --tf-primary-soft: #f1ebfb;
     --tf-primary-foreground: #ffffff;
 
     /* Project palette (deterministic assignment lives in lib/project-colors.ts) */

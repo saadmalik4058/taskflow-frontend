@@ -12,9 +12,9 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
       <input
         type={type}
         className={cn(
-          "flex h-11 w-full rounded-lg",
+          "flex h-12 w-full rounded-xl",
           "border border-line bg-surface text-ink",
-          "px-3 py-2 text-sm",
+          "px-3.5 py-2 text-[15px]",
           "placeholder:text-ink-muted",
           "transition-colors duration-200",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
