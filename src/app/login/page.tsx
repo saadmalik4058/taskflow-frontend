@@ -7,6 +7,7 @@ import Link from "next/link";
 import { AlertCircle, Clock } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { getErrorMessage, getFieldErrorMap } from "@/lib/api/errors";
+import { DemoButton } from "@/components/auth/demo-button";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { PasswordInput } from "@/components/auth/password-input";
 import { Button } from "@/components/ui/button";
@@ -193,6 +194,10 @@ export default function LoginPage() {
           {isLoading ? "Signing in..." : "Sign in"}
         </Button>
       </form>
+
+      <div className="mt-3">
+        <DemoButton variant="outline" className="w-full" />
+      </div>
     </AuthShell>
   );
 }

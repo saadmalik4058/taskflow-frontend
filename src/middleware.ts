@@ -10,19 +10,16 @@ export function middleware(request: NextRequest) {
   }
 
   const loginUrl = new URL("/login", request.url);
-  if (request.nextUrl.pathname !== "/") {
-    loginUrl.searchParams.set(
-      "next",
-      `${request.nextUrl.pathname}${request.nextUrl.search}`
-    );
-  }
+  loginUrl.searchParams.set(
+    "next",
+    `${request.nextUrl.pathname}${request.nextUrl.search}`
+  );
 
   return NextResponse.redirect(loginUrl);
 }
 
 export const config = {
   matcher: [
-    "/",
     "/overview/:path*",
     "/tasks/:path*",
     "/projects/:path*",

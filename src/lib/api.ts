@@ -95,7 +95,14 @@ async function fetchJson<T>(
   if (!response.ok) {
     const error = await parseApiError(response);
 
-    if (error.status === 401 && redirectOn401 && typeof window !== "undefined") {
+    // The landing page is public: an expired session must not move a
+    // visitor away from it.
+    if (
+      error.status === 401 &&
+      redirectOn401 &&
+      typeof window !== "undefined" &&
+      window.location.pathname !== "/"
+    ) {
       const params = new URLSearchParams(window.location.search);
       const alreadyOnExpiredLogin =
         window.location.pathname === "/login" &&
@@ -154,6 +161,9 @@ export const authApi = {
       method: "POST",
       body: JSON.stringify(data),
     }),
+
+  demoLogin: () =>
+    authFetch<BffLoginResponse>("/api/auth/demo", { method: "POST" }),
 
   me: () => authFetch<SessionResponse>("/api/auth/me", {}, true),
 

@@ -202,8 +202,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const isAuthPage = pathname === "/login" || pathname === "/register";
-  const { data: projectsData, isLoading: projectsQueryLoading } = useProjects({ enabled: !isAuthPage && Boolean(user) });
+  // Public pages render without the sidebar.
+  const isPublicPage = pathname === "/" || pathname === "/login" || pathname === "/register";
+  const { data: projectsData, isLoading: projectsQueryLoading } = useProjects({ enabled: !isPublicPage && Boolean(user) });
   const projects = projectsData?.projects ?? [];
   const projectsLoading = Boolean(user) && projectsQueryLoading;
 
@@ -228,7 +229,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
   }, [mobileOpen]);
 
-  if (isAuthPage) {
+  if (isPublicPage) {
     return <>{children}</>;
   }
 
